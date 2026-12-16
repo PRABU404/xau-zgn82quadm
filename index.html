@@ -1,0 +1,1132 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Chart XAU-USDT live dengan titik mulai candle yang bisa digeser per satu menit.">
+<link rel="icon" href="data:,">
+<title>XAU Chart Geser</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#f4f5f7; --panel:#ffffff; --panel2:#eceef1; --ink:#16191d; --muted:#68707a;
+    --line:#dde1e6; --grid:#e6e9ed; --gold:#b8860b; --gold-soft:#f3e5bd;
+    --up:#0e8a6d; --down:#d64545; --accent:#16191d; --accent-ink:#ffffff;
+    --chart-bg:#ffffff; --shadow:0 10px 34px rgba(20,24,30,.14);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0c0e11; --panel:#14181d; --panel2:#1d232a; --ink:#eef1f4; --muted:#98a2ad;
+      --line:#262d35; --grid:#1e252d; --gold:#e3b341; --gold-soft:#3a2f14;
+      --up:#2ebd85; --down:#f6465d; --accent:#e3b341; --accent-ink:#17130a;
+      --chart-bg:#10141a; --shadow:0 14px 40px rgba(0,0,0,.5);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-variant-numeric:tabular-nums;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:36px}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+  /* ---------- gerbang kode akses ---------- */
+  #gate{
+    position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:var(--bg);
+  }
+  #gate[hidden]{display:none}
+  .gate-card{
+    width:min(360px,100%);background:var(--panel);border:1px solid var(--line);
+    border-radius:18px;padding:30px 26px 24px;box-shadow:var(--shadow);text-align:center;
+  }
+  .gate-mark{
+    width:58px;height:58px;margin:0 auto 14px;border-radius:50%;
+    background:var(--gold-soft);display:flex;align-items:center;justify-content:center;
+  }
+  .gate-mark svg{width:30px;height:30px;stroke:var(--gold);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .gate-card h1{font-size:21px;margin:0 0 6px;letter-spacing:.01em}
+  .gate-card p{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.5}
+  .gate-card label{display:block;text-align:left;font-size:13px;font-weight:600;margin-bottom:6px}
+  #codeInput{
+    width:100%;min-height:48px;padding:10px 14px;font-size:17px;letter-spacing:.14em;text-align:center;
+    color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:12px;
+  }
+  #codeInput.err{border-color:var(--down)}
+  #gateError{min-height:20px;margin:8px 0 2px;color:var(--down);font-size:13.5px}
+  #unlockBtn{
+    width:100%;min-height:48px;margin-top:8px;border-radius:12px;font-weight:700;font-size:15.5px;
+    background:var(--accent);color:var(--accent-ink);
+  }
+  #unlockBtn:disabled{opacity:.55;cursor:wait}
+  .gate-note{margin:14px 0 0 !important;font-size:12.5px !important}
+
+  /* ---------- aplikasi ---------- */
+  #app{display:flex;flex-direction:column;min-height:100dvh;max-width:1400px;margin:0 auto}
+  #app[hidden]{display:none}
+  header{
+    flex:none;display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;
+    padding:10px 14px 8px;
+  }
+  .pair{font-weight:800;font-size:18px;letter-spacing:.01em;white-space:nowrap}
+  .pair small{display:block;font-weight:500;font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+  .pricebox{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+  #lastPrice{font-size:25px;font-weight:800;line-height:1}
+  #chg24{font-size:13.5px;font-weight:700}
+  .up{color:var(--up)} .down{color:var(--down)}
+  .head-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .status{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--up);flex:none}
+  .dot.bad{background:var(--down)}
+  .dot.loading{background:var(--gold)}
+  .countdown{
+    font-size:12.5px;font-weight:700;background:var(--panel2);border:1px solid var(--line);
+    padding:6px 10px;border-radius:999px;white-space:nowrap;
+  }
+  .countdown b{color:var(--gold)}
+  #lockBtn{
+    font-size:12.5px;font-weight:600;color:var(--muted);border:1px solid var(--line);
+    border-radius:999px;padding:6px 12px;background:var(--panel);min-height:36px;
+  }
+
+  .toolbar{
+    flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+    padding:6px 14px;
+  }
+  .group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .group .lbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+  .seg button{padding:5px 12px;border-radius:7px;font-weight:700;font-size:13.5px;color:var(--muted);min-width:44px}
+  .seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.16)}
+  .chip{
+    padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel);
+    font-size:13px;font-weight:600;color:var(--muted);min-width:44px;
+  }
+  .chip[aria-pressed="true"]{background:var(--gold-soft);color:var(--ink);border-color:var(--gold)}
+  .tool{
+    padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+    font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:7px;
+  }
+  .tool svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .tool[aria-pressed="true"]{background:var(--gold-soft);border-color:var(--gold);color:var(--ink)}
+  .tool.danger-confirm{background:var(--down);border-color:var(--down);color:#fff}
+  .tool:disabled{opacity:.45;cursor:default}
+
+  .offset-row{
+    flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:4px 14px 2px;
+  }
+  .offset-row .lbl{font-size:13px;font-weight:700;white-space:nowrap}
+  .offset-row .lbl span{color:var(--muted);font-weight:500}
+  #offsetVal{
+    font-weight:800;font-size:15px;background:var(--gold-soft);border:1px solid var(--gold);
+    border-radius:8px;padding:4px 10px;min-width:58px;text-align:center;
+  }
+  .stepBtn{
+    width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+    font-size:19px;font-weight:700;line-height:1;flex:none;
+  }
+  input[type="range"]{
+    flex:1 1 160px;min-width:130px;height:40px;accent-color:var(--gold);cursor:pointer;margin:0;
+  }
+  .presets{display:flex;gap:6px;flex-wrap:wrap}
+
+   #ohlcBar{
+    flex:none;display:flex;gap:6px 16px;flex-wrap:wrap;align-items:baseline;
+    padding:5px 14px 7px;font-size:13px;color:var(--muted);min-height:31px;
+  }
+  #ohlcBar .when{font-weight:700;color:var(--ink)}
+  #ohlcBar b{color:var(--ink);font-weight:700}
+  #hint{margin-left:auto;font-size:12.5px}
+
+  #chartWrap{
+    position:relative;flex:1 1 auto;min-height:260px;margin:0 10px;
+    background:var(--chart-bg);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  }
+  #chart{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  #chart.drawing{cursor:crosshair}
+  #chart:active{cursor:grabbing}
+  #chart.drawing:active{cursor:crosshair}
+  #chartMsg{
+    position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;
+    align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--muted);
+    font-size:14.5px;background:color-mix(in srgb,var(--chart-bg) 72%,transparent);
+  }
+  #chartMsg[hidden]{display:none}
+  #retryBtn{
+    padding:8px 18px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:700;
+  }
+  #toLatest{
+    position:absolute;right:76px;bottom:40px;z-index:3;
+    padding:8px 14px;border-radius:999px;background:var(--accent);color:var(--accent-ink);
+    font-weight:700;font-size:13px;box-shadow:var(--shadow);
+  }
+  #toLatest[hidden]{display:none}
+  footer{
+    flex:none;display:flex;gap:4px 16px;flex-wrap:wrap;padding:8px 14px 10px;
+    font-size:12px;color:var(--muted);
+  }
+  @media (max-width:560px){
+    #lastPrice{font-size:21px}
+    .pair{font-size:16px}
+    .pair small{display:none}
+    .group .lbl{display:none}
+    .offset-row .lbl span{display:none}
+    #hint{margin-left:0;width:100%;font-size:12px}
+    #ohlcBar{font-size:12.5px;line-height:1.5;padding-bottom:5px}
+    .toolbar{gap:6px 8px;padding-top:2px}
+    .tool{padding:6px 10px;font-size:13px}
+    header{padding-top:8px;gap:6px 12px}
+    .status{font-size:12px}
+    footer{font-size:11.5px}
+    footer .wib-note,footer .src-note{display:none}
+    .countdown{padding:6px 9px}
+    #lockBtn{padding:6px 10px}
+    .offset-row{gap:8px}
+    .stepBtn{width:38px;height:38px}
+    input[type="range"]{flex:1 1 70px;min-width:64px}
+    #offsetVal{min-width:50px;padding:4px 7px}
+    #chartWrap{min-height:240px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+
+<!-- Gerbang kode akses: chart & data baru jalan setelah kode benar -->
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <form class="gate-card" id="gateForm">
+    <div class="gate-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 6-8"/><path d="M14 6h4v4"/></svg>
+    </div>
+    <h1 id="gateTitle">XAU Chart Geser</h1>
+    <p>Masukkan kode akses untuk membuka chart.</p>
+    <label for="codeInput">Kode akses</label>
+    <input id="codeInput" type="password" autocomplete="current-password"
+           autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <div id="gateError" role="alert"></div>
+    <button id="unlockBtn" type="submit">Buka chart</button>
+    <p class="gate-note">Setelah benar, browser ini mengingatnya — kode tidak ditanya lagi di sini.</p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="pair">XAU-USDT<small>Perpetual OKX · 24/7 tanpa jeda</small></div>
+    <div class="pricebox">
+      <span id="lastPrice">—</span>
+      <span id="chg24"></span>
+    </div>
+    <div class="head-right">
+      <span class="status"><span class="dot loading" id="statusDot"></span><span id="statusText">Memuat…</span></span>
+      <span class="countdown" id="countdown" title="Sisa waktu candle berjalan">Tutup <b>—</b></span>
+      <button id="lockBtn" type="button" title="Kunci lagi halaman ini">Kunci</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="group" role="group" aria-label="Timeframe">
+      <span class="lbl">Timeframe</span>
+      <div class="seg" id="tfSeg">
+        <button type="button" data-tf="15" aria-pressed="false">15m</button>
+        <button type="button" data-tf="30" aria-pressed="false">30m</button>
+        <button type="button" data-tf="60" aria-pressed="true">1H</button>
+        <button type="button" data-tf="240" aria-pressed="false">4H</button>
+      </div>
+    </div>
+    <div class="group" role="group" aria-label="Alat gambar">
+      <span class="lbl">Alat</span>
+      <button class="tool" type="button" data-tool="pan" aria-pressed="true">
+        <svg viewBox="0 0 24 24"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
+        Geser</button>
+      <button class="tool" type="button" data-tool="trend" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>
+        Garis tren</button>
+      <button class="tool" type="button" data-tool="hline" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M2 12h20"/></svg>
+        Horizontal</button>
+      <button class="tool" type="button" data-tool="erase" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        Hapus garis</button>
+      <button class="tool" type="button" id="clearBtn">Bersihkan</button>
+    </div>
+  </div>
+
+  <div class="offset-row">
+    <span class="lbl">Mulai candle <span>(geser per 1 menit)</span></span>
+    <button class="stepBtn" id="offsetMinus" type="button" aria-label="Geser mundur satu menit">−</button>
+    <input type="range" id="offsetSlider" min="0" max="59" step="1" value="0"
+           aria-label="Menit mulai candle, 0 sampai 59">
+    <button class="stepBtn" id="offsetPlus" type="button" aria-label="Geser maju satu menit">+</button>
+    <span id="offsetVal">:00</span>
+    <div class="presets" role="group" aria-label="Preset menit mulai">
+      <button class="chip" type="button" data-preset="0" aria-pressed="true">:00</button>
+      <button class="chip" type="button" data-preset="10" aria-pressed="false">:10</button>
+      <button class="chip" type="button" data-preset="15" aria-pressed="false">:15</button>
+      <button class="chip" type="button" data-preset="30" aria-pressed="false">:30</button>
+      <button class="chip" type="button" data-preset="45" aria-pressed="false">:45</button>
+    </div>
+  </div>
+
+  <div id="ohlcBar">
+    <span id="ohlcText">Menunggu data…</span>
+    <span id="hint">Seret geser · cubit / roda mouse zoom · ketuk candle = OHLC</span>
+  </div>
+
+  <div id="chartWrap">
+    <canvas id="chart" aria-label="Chart candle XAU-USDT"></canvas>
+    <button id="toLatest" type="button" hidden>Ke terbaru ↓</button>
+    <div id="chartMsg"><span id="chartMsgText">Memuat data XAU-USDT…</span>
+      <button id="retryBtn" type="button" hidden>Coba lagi</button>
+    </div>
+  </div>
+
+  <footer>
+    <span class="src-note">Sumber: OKX · XAU-USDT perpetual · candle disusun dari bar 1 menit</span>
+    <span class="wib-note">Semua jam WIB (UTC+7)</span>
+    <span id="historyInfo"></span>
+  </footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ================= gerbang kode akses ================= */
+var ACCESS_HASH = "abca459f3845d9aaa2dac47a0403827f989dc3403b3943ca224744003e42e143";
+var UNLOCK_KEY = "xau-geser-unlocked";
+var LINES_KEY  = "xau-geser-lines-v1";
+var SETTINGS_KEY = "xau-geser-settings-v1";
+
+var gate = document.getElementById("gate");
+var app = document.getElementById("app");
+var gateForm = document.getElementById("gateForm");
+var codeInput = document.getElementById("codeInput");
+var gateError = document.getElementById("gateError");
+var unlockBtn = document.getElementById("unlockBtn");
+var started = false;
+
+function sha256Hex(text){
+  var bytes = new TextEncoder().encode(text);
+  return crypto.subtle.digest("SHA-256", bytes).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){
+      return ("0" + b.toString(16)).slice(-2);
+    }).join("");
+  });
+}
+
+function unlock(){
+  gate.hidden = true;
+  app.hidden = false;
+  if(!started){ started = true; startChart(); }
+  else { resumePolling(); }
+  requestAnimationFrame(function(){ resize(); draw(); });
+}
+
+gateForm.addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var code = codeInput.value.trim();
+  if(!code) return;
+  if(!window.crypto || !crypto.subtle){
+    gateError.textContent = "Browser ini tidak mendukung verifikasi aman. Buka lewat alamat https.";
+    return;
+  }
+  unlockBtn.disabled = true;
+  gateError.textContent = "";
+  codeInput.classList.remove("err");
+  sha256Hex(code).then(function(hex){
+    unlockBtn.disabled = false;
+    if(hex === ACCESS_HASH){
+      try{ localStorage.setItem(UNLOCK_KEY, "1"); }catch(e){}
+      codeInput.value = "";
+      unlock();
+    }else{
+      codeInput.classList.add("err");
+      gateError.textContent = "Kode salah. Coba lagi.";
+      codeInput.select();
+    }
+  }).catch(function(){
+    unlockBtn.disabled = false;
+    gateError.textContent = "Verifikasi gagal. Coba lagi.";
+  });
+});
+
+document.getElementById("lockBtn").addEventListener("click", function(){
+  try{ localStorage.removeItem(UNLOCK_KEY); }catch(e){}
+  stopPolling();
+  app.hidden = true;
+  gate.hidden = false;
+  codeInput.value = "";
+  gateError.textContent = "";
+  codeInput.focus();
+});
+
+/* ================= state chart ================= */
+var INST_ID = "XAU-USDT-SWAP";
+var API = "https://www.okx.com/api/v5/market/";
+var WIB = 7 * 60 * 60 * 1000;
+var HISTORY_MS = 3 * 24 * 60 * 60 * 1000;
+
+var state = {
+  tf: 60,            // menit
+  offset: 0,         // menit geser titik mulai candle (0-59)
+  tool: "pan",
+  bars: [],          // bar 1 menit terurut naik: {t,o,h,l,c}
+  barMap: new Map(),
+  candles: [],       // hasil agregasi sesuai tf + offset
+  lines: loadLines(),
+  slotW: 11,         // lebar px per candle
+  viewEnd: null,     // waktu (ms) di tepi kanan area plot
+  follow: true,
+  selected: null,    // waktu mulai candle terpilih
+  draft: null,       // garis yang sedang digambar
+  lastFetchOk: null,
+  loadingHistory: false
+};
+
+try{
+  var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+  if(saved){
+    if([15,30,60,240].indexOf(saved.tf) >= 0) state.tf = saved.tf;
+    if(saved.offset >= 0 && saved.offset <= 59) state.offset = saved.offset|0;
+  }
+}catch(e){}
+
+function saveSettings(){
+  try{ localStorage.setItem(SETTINGS_KEY, JSON.stringify({tf:state.tf, offset:state.offset})); }catch(e){}
+}
+function loadLines(){
+  try{
+    var arr = JSON.parse(localStorage.getItem(LINES_KEY) || "[]");
+    return Array.isArray(arr) ? arr.filter(function(l){
+      return l && ((l.type === "hline" && isFinite(l.p)) ||
+        (l.type === "trend" && isFinite(l.t1) && isFinite(l.p1) && isFinite(l.t2) && isFinite(l.p2)));
+    }) : [];
+  }catch(e){ return []; }
+}
+function saveLines(){
+  try{ localStorage.setItem(LINES_KEY, JSON.stringify(state.lines)); }catch(e){}
+}
+
+/* ================= format ================= */
+var MONTHS = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+function pad2(n){ return (n < 10 ? "0" : "") + n; }
+function fmtPrice(p){
+  return p.toLocaleString("id-ID",{minimumFractionDigits:2, maximumFractionDigits:2});
+}
+function fmtWIB(t, withDate){
+  var d = new Date(t + WIB);
+  var hm = pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
+  if(withDate) return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + hm;
+  return hm;
+}
+function fmtWIBSec(t){
+  var d = new Date(t + WIB);
+  return pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes()) + ":" + pad2(d.getUTCSeconds());
+}
+
+/* ================= agregasi candle ================= */
+function bucketStart(t){
+  var tfMs = state.tf * 60000, offMs = state.offset * 60000;
+  var tw = t + WIB;
+  return Math.floor((tw - offMs) / tfMs) * tfMs + offMs - WIB;
+}
+function rebuildCandles(){
+  var out = [], cur = null;
+  for(var i = 0; i < state.bars.length; i++){
+    var b = state.bars[i], bs = bucketStart(b.t);
+    if(!cur || cur.t !== bs){
+      cur = {t:bs, o:b.o, h:b.h, l:b.l, c:b.c, n:1};
+      out.push(cur);
+    }else{
+      if(b.h > cur.h) cur.h = b.h;
+      if(b.l < cur.l) cur.l = b.l;
+      cur.c = b.c; cur.n++;
+    }
+  }
+  state.candles = out;
+}
+function mergeBars(rows){
+  var added = false;
+  for(var i = 0; i < rows.length; i++){
+    var r = rows[i];
+    var t = +r[0], o = +r[1], h = +r[2], l = +r[3], c = +r[4];
+    if(!isFinite(t) || !isFinite(c)) continue;
+    var ex = state.barMap.get(t);
+    if(ex){ ex.o = o; ex.h = h; ex.l = l; ex.c = c; }
+    else { state.barMap.set(t, {t:t,o:o,h:h,l:l,c:c}); added = true; }
+  }
+  if(added || rows.length){
+    state.bars = Array.from(state.barMap.values()).sort(function(a,b){ return a.t - b.t; });
+    rebuildCandles();
+  }
+  return added;
+}
+
+/* ================= ambil data OKX ================= */
+var statusDot = document.getElementById("statusDot");
+var statusText = document.getElementById("statusText");
+var chartMsg = document.getElementById("chartMsg");
+var chartMsgText = document.getElementById("chartMsgText");
+var retryBtn = document.getElementById("retryBtn");
+
+function setStatus(kind, text){
+  statusDot.className = "dot" + (kind === "bad" ? " bad" : kind === "loading" ? " loading" : "");
+  statusText.textContent = text;
+}
+function fetchJson(url){
+  return fetch(url, {cache:"no-store"}).then(function(res){
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }).then(function(j){
+    if(j.code !== "0" || !Array.isArray(j.data)) throw new Error(j.msg || "Respons tidak valid");
+    return j.data;
+  });
+}
+function markLive(){
+  state.lastFetchOk = Date.now();
+  setStatus("ok", "Live · update " + fmtWIBSec(state.lastFetchOk) + " WIB");
+  chartMsg.hidden = true;
+  updateHeader();
+  updateHistoryInfo();
+  if(state.follow) snapToLatest();
+  draw();
+}
+function loadLatest(limit){
+  return fetchJson(API + "candles?instId=" + INST_ID + "&bar=1m&limit=" + limit)
+    .then(function(rows){ mergeBars(rows); markLive(); });
+}
+function loadHistory(){
+  if(state.loadingHistory || !state.bars.length) return;
+  state.loadingHistory = true;
+  var target = Date.now() - HISTORY_MS;
+  var steps = 0;
+  function step(){
+    var oldest = state.bars[0].t;
+    if(oldest <= target || steps >= 24){
+      state.loadingHistory = false;
+      updateHistoryInfo();
+      return;
+    }
+    steps++;
+    fetchJson(API + "history-candles?instId=" + INST_ID + "&bar=1m&limit=300&after=" + oldest)
+      .then(function(rows){
+        if(!rows.length){ state.loadingHistory = false; updateHistoryInfo(); return; }
+        mergeBars(rows);
+        updateHistoryInfo();
+        updateHeader();
+        if(state.follow) snapToLatest();
+        draw();
+        setTimeout(step, 140);
+      })
+      .catch(function(){
+        state.loadingHistory = false;
+        updateHistoryInfo();
+      });
+  }
+  step();
+}
+function updateHistoryInfo(){
+  var el = document.getElementById("historyInfo");
+  if(!state.bars.length){ el.textContent = ""; return; }
+  var days = (Date.now() - state.bars[0].t) / 86400000;
+  el.textContent = "Riwayat sejak " + fmtWIB(state.bars[0].t, true) + " WIB (" +
+    days.toFixed(1).replace(".", ",") + " hari)" + (state.loadingHistory ? " · memuat…" : "");
+}
+
+var pollTimer = null, tickTimer = null;
+function startPolling(){
+  stopPolling();
+  pollTimer = setInterval(function(){
+    loadLatest(100).catch(function(){
+      setStatus("bad", "Koneksi bermasalah · mencoba lagi…");
+    });
+  }, 20000);
+  tickTimer = setInterval(tick, 1000);
+}
+function stopPolling(){
+  if(pollTimer) clearInterval(pollTimer);
+  if(tickTimer) clearInterval(tickTimer);
+  pollTimer = tickTimer = null;
+}
+function resumePolling(){
+  startPolling();
+  loadLatest(100).catch(function(){ setStatus("bad", "Koneksi bermasalah · mencoba lagi…"); });
+}
+retryBtn.addEventListener("click", function(){
+  retryBtn.hidden = true;
+  chartMsgText.textContent = "Memuat data XAU-USDT…";
+  initialLoad();
+});
+function initialLoad(){
+  setStatus("loading", "Memuat…");
+  loadLatest(300).then(function(){
+    startPolling();
+    loadHistory();
+  }).catch(function(){
+    setStatus("bad", "Gagal memuat data");
+    chartMsg.hidden = false;
+    chartMsgText.textContent = "Data XAU-USDT gagal dimuat. Periksa koneksi internet, lalu coba lagi.";
+    retryBtn.hidden = false;
+    startPolling();
+  });
+}
+
+/* ================= header & info ================= */
+var lastPriceEl = document.getElementById("lastPrice");
+var chg24El = document.getElementById("chg24");
+var ohlcText = document.getElementById("ohlcText");
+var countdownEl = document.getElementById("countdown");
+
+function lastCandle(){ return state.candles[state.candles.length - 1] || null; }
+function updateHeader(){
+  var lc = lastCandle();
+  if(!lc) return;
+  lastPriceEl.textContent = fmtPrice(lc.c);
+  lastPriceEl.className = lc.c >= lc.o ? "up" : "down";
+  var ref = null, target = Date.now() - 86400000;
+  for(var i = state.bars.length - 1; i >= 0; i--){
+    if(state.bars[i].t <= target){ ref = state.bars[i].c; break; }
+  }
+  if(ref){
+    var pct = (lc.c - ref) / ref * 100;
+    chg24El.textContent = (pct >= 0 ? "▲ " : "▼ ") +
+      Math.abs(pct).toFixed(2).replace(".", ",") + "% · 24j";
+    chg24El.className = pct >= 0 ? "up" : "down";
+  }else chg24El.textContent = "";
+  if(state.selected == null) showOhlc(lc, true);
+}
+function showOhlc(c, isLast){
+  if(!c){ ohlcText.textContent = "Menunggu data…"; return; }
+  var end = c.t + state.tf * 60000;
+  var pct = (c.c - c.o) / c.o * 100;
+  var cls = c.c >= c.o ? "up" : "down";
+  ohlcText.innerHTML =
+    "<span class='when'>" + fmtWIB(c.t, true) + "–" + fmtWIB(end) + " WIB</span>" +
+    (isLast ? " <span>(berjalan)</span>" : "") +
+    " &nbsp;O <b>" + fmtPrice(c.o) + "</b> H <b>" + fmtPrice(c.h) + "</b>" +
+    " L <b>" + fmtPrice(c.l) + "</b> C <b class='" + cls + "'>" + fmtPrice(c.c) + "</b>" +
+    " <span class='" + cls + "'>" + (pct >= 0 ? "+" : "") +
+    pct.toFixed(2).replace(".", ",") + "%</span>";
+}
+function tick(){
+  var lc = lastCandle();
+  if(!lc){ countdownEl.innerHTML = "Tutup <b>—</b>"; return; }
+  var remain = lc.t + state.tf * 60000 - Date.now();
+  if(remain < 0) remain = 0;
+  var s = Math.floor(remain / 1000);
+  var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60;
+  countdownEl.innerHTML = "Tutup <b>" +
+    (h > 0 ? h + ":" + pad2(m) + ":" + pad2(ss) : pad2(m) + ":" + pad2(ss)) + "</b>";
+}
+
+/* ================= gambar chart ================= */
+var wrap = document.getElementById("chartWrap");
+var canvas = document.getElementById("chart");
+var ctx = canvas.getContext("2d");
+var toLatestBtn = document.getElementById("toLatest");
+var AXIS_W = 68, AXIS_H = 30;
+var W = 0, H = 0, scale = null; // scale: {pMin,pMax,plotW,plotH}
+
+function cssVar(name){
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+function resize(){
+  var r = wrap.getBoundingClientRect();
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(200, r.width); H = Math.max(200, r.height);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function tfMs(){ return state.tf * 60000; }
+function snapToLatest(){
+  var lc = lastCandle();
+  if(lc) state.viewEnd = lc.t + tfMs() + 4 * tfMs();
+  toLatestBtn.hidden = true;
+}
+function timeToX(t){
+  return (W - AXIS_W) - (state.viewEnd - t) / tfMs() * state.slotW;
+}
+function xToTime(x){
+  return state.viewEnd - ((W - AXIS_W) - x) / state.slotW * tfMs();
+}
+function priceToY(p){
+  return scale.plotH - (p - scale.pMin) / (scale.pMax - scale.pMin) * scale.plotH;
+}
+function yToPrice(y){
+  return scale.pMin + (scale.plotH - y) / scale.plotH * (scale.pMax - scale.pMin);
+}
+function visibleCandles(){
+  var t0 = xToTime(0) - tfMs(), t1 = xToTime(W - AXIS_W) + tfMs();
+  return state.candles.filter(function(c){ return c.t >= t0 && c.t <= t1; });
+}
+function niceStep(range, target){
+  var raw = range / target;
+  var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  var norm = raw / mag;
+  var step = norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10;
+  return step * mag;
+}
+
+function draw(){
+  if(!W || app.hidden) return;
+  var plotW = W - AXIS_W, plotH = H - AXIS_H;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = cssVar("--chart-bg");
+  ctx.fillRect(0, 0, W, H);
+  if(!state.candles.length || state.viewEnd == null) return;
+
+  var vis = visibleCandles();
+  var pool = vis.length ? vis : state.candles.slice(-30);
+  var hi = -Infinity, lo = Infinity;
+  pool.forEach(function(c){ if(c.h > hi) hi = c.h; if(c.l < lo) lo = c.l; });
+  var pad = Math.max((hi - lo) * 0.09, hi * 0.0004);
+  scale = {pMin: lo - pad, pMax: hi + pad, plotW: plotW, plotH: plotH};
+
+  var grid = cssVar("--grid"), muted = cssVar("--muted"),
+      up = cssVar("--up"), down = cssVar("--down"), gold = cssVar("--gold"),
+      ink = cssVar("--ink"), panel = cssVar("--panel");
+  ctx.font = "11.5px ui-sans-serif, system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+
+  /* grid harga + label sumbu kanan */
+  var step = niceStep(scale.pMax - scale.pMin, 6);
+  var first = Math.ceil(scale.pMin / step) * step;
+  ctx.lineWidth = 1;
+  for(var p = first; p <= scale.pMax; p += step){
+    var y = Math.round(priceToY(p)) + 0.5;
+    ctx.strokeStyle = grid;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
+    if(y > 8 && y < plotH - 8){
+      ctx.fillStyle = muted; ctx.textAlign = "left";
+      ctx.fillText(fmtPrice(p), plotW + 7, y);
+    }
+  }
+
+  /* label waktu sumbu bawah */
+  var every = Math.max(1, Math.ceil(76 / state.slotW));
+  ctx.textAlign = "center";
+  var prevDay = null, lastLabelX = -Infinity;
+  vis.forEach(function(c, i){
+    var x = timeToX(c.t + tfMs() / 2);
+    var day = new Date(c.t + WIB).getUTCDate();
+    var showDate = prevDay !== null && day !== prevDay;
+    prevDay = day;
+    if(x < 30 || x > plotW - 16) return;
+    if(i % every !== 0 && !showDate) return;
+    var label = fmtWIB(c.t, showDate || state.tf >= 240);
+    var need = label.length > 6 ? 92 : 62;
+    if(x - lastLabelX < need) return;
+    lastLabelX = x;
+    ctx.strokeStyle = grid;
+    ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, plotH); ctx.stroke();
+    ctx.fillStyle = muted;
+    ctx.fillText(label, x, plotH + AXIS_H / 2);
+  });
+
+  /* garis sumbu */
+  ctx.strokeStyle = cssVar("--line");
+  ctx.beginPath();
+  ctx.moveTo(plotW + 0.5, 0); ctx.lineTo(plotW + 0.5, plotH);
+  ctx.moveTo(0, plotH + 0.5); ctx.lineTo(plotW, plotH + 0.5);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, plotW, plotH); ctx.clip();
+
+  /* candle */
+  var bodyW = Math.max(1, Math.min(state.slotW * 0.68, 26));
+  vis.forEach(function(c){
+    var x = timeToX(c.t + tfMs() / 2);
+    var col = c.c >= c.o ? up : down;
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x) + 0.5, priceToY(c.h));
+    ctx.lineTo(Math.round(x) + 0.5, priceToY(c.l));
+    ctx.stroke();
+    var yO = priceToY(c.o), yC = priceToY(c.c);
+    var top = Math.min(yO, yC), hgt = Math.max(1, Math.abs(yC - yO));
+    ctx.fillRect(x - bodyW / 2, top, bodyW, hgt);
+    if(state.selected === c.t){
+      ctx.strokeStyle = gold; ctx.lineWidth = 1.6;
+      ctx.strokeRect(x - state.slotW / 2 + 1, priceToY(c.h) - 3,
+                     state.slotW - 2, priceToY(c.l) - priceToY(c.h) + 6);
+      ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, plotH);
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+  });
+
+  /* garis gambar pengguna */
+  state.lines.forEach(function(l){ drawLine(l, gold, false); });
+  if(state.draft) drawLine(state.draft, gold, true);
+
+  /* harga terakhir */
+  var lc = lastCandle();
+  if(lc){
+    var ly = priceToY(lc.c);
+    if(ly >= 0 && ly <= plotH){
+      ctx.strokeStyle = lc.c >= lc.o ? up : down;
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, Math.round(ly) + 0.5); ctx.lineTo(plotW, Math.round(ly) + 0.5); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  ctx.restore();
+
+  /* label harga di sumbu kanan: garis horizontal dulu, lalu harga terakhir di atasnya */
+  state.lines.forEach(function(l){
+    if(l.type !== "hline") return;
+    var y = priceToY(l.p);
+    if(y < 9 || y > plotH - 9) return;
+    axisLabel(y, fmtPrice(l.p), gold, "#17130a");
+  });
+  if(state.draft && state.draft.type === "hline"){
+    var dy = priceToY(state.draft.p);
+    if(dy >= 9 && dy <= plotH - 9) axisLabel(dy, fmtPrice(state.draft.p), gold, "#17130a");
+  }
+  if(lc){
+    var ly2 = Math.max(10, Math.min(plotH - 10, priceToY(lc.c)));
+    axisLabel(ly2, fmtPrice(lc.c), lc.c >= lc.o ? up : down, "#ffffff");
+  }
+  function axisLabel(y, text, bg, fg){
+    ctx.fillStyle = bg;
+    var w = AXIS_W - 4, h = 19;
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(plotW + 2, y - h / 2, w, h, 4);
+    else ctx.rect(plotW + 2, y - h / 2, w, h);
+    ctx.fill();
+    ctx.fillStyle = fg; ctx.textAlign = "center";
+    ctx.font = "bold 11px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(text, plotW + 2 + w / 2, y + 0.5);
+    ctx.font = "11.5px ui-sans-serif, system-ui, sans-serif";
+  }
+  function drawLine(l, color, isDraft){
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1.8;
+    if(isDraft) ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    if(l.type === "hline"){
+      var y = priceToY(l.p);
+      ctx.moveTo(0, y); ctx.lineTo(plotW, y);
+    }else{
+      ctx.moveTo(timeToX(l.t1), priceToY(l.p1));
+      ctx.lineTo(timeToX(l.t2), priceToY(l.p2));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if(l.type === "trend"){
+      [[l.t1, l.p1], [l.t2, l.p2]].forEach(function(pt){
+        ctx.beginPath();
+        ctx.arc(timeToX(pt[0]), priceToY(pt[1]), 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = panel; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+      });
+    }
+  }
+}
+
+/* ================= interaksi ================= */
+var pointers = new Map();
+var gesture = null;
+
+function canvasPos(ev){
+  var r = canvas.getBoundingClientRect();
+  return {x: ev.clientX - r.left, y: ev.clientY - r.top};
+}
+function snapPoint(x, y){
+  var t = xToTime(x), p = yToPrice(y);
+  var best = null;
+  state.candles.forEach(function(c){
+    var cx = timeToX(c.t + tfMs() / 2);
+    if(Math.abs(cx - x) > Math.max(state.slotW / 2, 10)) return;
+    [c.o, c.h, c.l, c.c].forEach(function(v){
+      var d = Math.abs(priceToY(v) - y);
+      if(d < 14 && (!best || d < best.d)) best = {d:d, t:c.t + tfMs() / 2, p:v};
+    });
+  });
+  return best ? {t:best.t, p:best.p} : {t:t, p:p};
+}
+function snapPrice(y){
+  var best = null;
+  visibleCandles().forEach(function(c){
+    [c.o, c.h, c.l, c.c].forEach(function(v){
+      var d = Math.abs(priceToY(v) - y);
+      if(d < 14 && (!best || d < best.d)) best = {d:d, p:v};
+    });
+  });
+  return best ? best.p : yToPrice(y);
+}
+function distToSegment(px, py, x1, y1, x2, y2){
+  var dx = x2 - x1, dy = y2 - y1;
+  var len2 = dx * dx + dy * dy;
+  var u = len2 ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2)) : 0;
+  var qx = x1 + u * dx, qy = y1 + u * dy;
+  return Math.hypot(px - qx, py - qy);
+}
+function eraseAt(x, y){
+  var bestIdx = -1, bestD = 16;
+  state.lines.forEach(function(l, i){
+    var d = l.type === "hline"
+      ? Math.abs(priceToY(l.p) - y)
+      : distToSegment(x, y, timeToX(l.t1), priceToY(l.p1), timeToX(l.t2), priceToY(l.p2));
+    if(d < bestD){ bestD = d; bestIdx = i; }
+  });
+  if(bestIdx >= 0){
+    state.lines.splice(bestIdx, 1);
+    saveLines(); draw();
+    setHint("Garis dihapus. Ketuk garis lain untuk menghapus, atau pilih Geser.");
+  }else{
+    setHint("Tidak ada garis di titik itu. Ketuk tepat di garisnya.");
+  }
+}
+
+canvas.addEventListener("pointerdown", function(ev){
+  if(!scale) return;
+  try{ canvas.setPointerCapture(ev.pointerId); }catch(e){}
+  var pos = canvasPos(ev);
+  pointers.set(ev.pointerId, pos);
+  if(pointers.size === 2){
+    var pts = Array.from(pointers.values());
+    gesture = {kind:"pinch",
+      d0: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+      slot0: state.slotW,
+      midT: xToTime((pts[0].x + pts[1].x) / 2),
+      midX: (pts[0].x + pts[1].x) / 2};
+    state.draft = null;
+    return;
+  }
+  if(state.tool === "trend"){
+    var s = snapPoint(pos.x, pos.y);
+    state.draft = {type:"trend", t1:s.t, p1:s.p, t2:s.t, p2:s.p};
+    gesture = {kind:"draw", x0:pos.x, y0:pos.y};
+  }else if(state.tool === "hline"){
+    state.draft = {type:"hline", p:snapPrice(pos.y)};
+    gesture = {kind:"draw", x0:pos.x, y0:pos.y};
+  }else if(state.tool === "erase"){
+    gesture = {kind:"erase", x0:pos.x, y0:pos.y};
+  }else{
+    gesture = {kind:"pan", x0:pos.x, y0:pos.y, viewEnd0:state.viewEnd, moved:false};
+  }
+  draw();
+});
+
+canvas.addEventListener("pointermove", function(ev){
+  if(!pointers.has(ev.pointerId) || !gesture || !scale) return;
+  var pos = canvasPos(ev);
+  pointers.set(ev.pointerId, pos);
+  if(gesture.kind === "pinch" && pointers.size === 2){
+    var pts = Array.from(pointers.values());
+    var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if(gesture.d0 > 0){
+      state.slotW = Math.max(3, Math.min(42, gesture.slot0 * d / gesture.d0));
+      var midX = (pts[0].x + pts[1].x) / 2;
+      state.viewEnd = gesture.midT + ((W - AXIS_W) - midX) / state.slotW * tfMs();
+      state.follow = false;
+      toLatestBtn.hidden = false;
+      draw();
+    }
+    return;
+  }
+  if(gesture.kind === "pan"){
+    var dx = pos.x - gesture.x0;
+    if(Math.abs(dx) > 4 || Math.abs(pos.y - gesture.y0) > 4) gesture.moved = true;
+    if(gesture.moved){
+      state.viewEnd = gesture.viewEnd0 - dx / state.slotW * tfMs();
+      state.follow = false;
+      toLatestBtn.hidden = false;
+      draw();
+    }
+  }else if(gesture.kind === "draw" && state.draft){
+    if(state.draft.type === "trend"){
+      var s = snapPoint(pos.x, pos.y);
+      state.draft.t2 = s.t; state.draft.p2 = s.p;
+    }else{
+      state.draft.p = snapPrice(pos.y);
+    }
+    draw();
+  }
+});
+
+function endPointer(ev){
+  var pos = canvasPos(ev);
+  pointers.delete(ev.pointerId);
+  if(pointers.size > 0) return;
+  if(!gesture) return;
+  var g = gesture; gesture = null;
+  if(g.kind === "draw" && state.draft){
+    var d = state.draft; state.draft = null;
+    if(d.type === "hline"){
+      state.lines.push(d); saveLines();
+      setHint("Garis horizontal di " + fmtPrice(d.p) + ". Tarik lagi untuk garis berikutnya, atau pilih Geser.");
+    }else if(Math.hypot(pos.x - g.x0, pos.y - g.y0) > 10){
+      state.lines.push(d); saveLines();
+      setHint("Garis tren tersimpan. Tarik lagi untuk garis berikutnya, atau pilih Geser.");
+    }
+    draw();
+  }else if(g.kind === "erase"){
+    eraseAt(pos.x, pos.y);
+  }else if(g.kind === "pan" && !g.moved){
+    /* ketuk candle: tampilkan OHLC */
+    var t = xToTime(pos.x);
+    var hit = null;
+    state.candles.forEach(function(c){
+      if(t >= c.t && t < c.t + tfMs()) hit = c;
+    });
+    if(hit){
+      var isLast = hit === lastCandle();
+      state.selected = isLast ? null : hit.t;
+      showOhlc(hit, isLast);
+      draw();
+    }
+  }
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", function(ev){
+  pointers.delete(ev.pointerId);
+  gesture = null; state.draft = null; draw();
+});
+canvas.addEventListener("wheel", function(ev){
+  ev.preventDefault();
+  if(!scale) return;
+  var pos = canvasPos(ev);
+  var tAt = xToTime(pos.x);
+  var factor = ev.deltaY < 0 ? 1.13 : 1 / 1.13;
+  state.slotW = Math.max(3, Math.min(42, state.slotW * factor));
+  state.viewEnd = tAt + ((W - AXIS_W) - pos.x) / state.slotW * tfMs();
+  state.follow = false;
+  toLatestBtn.hidden = false;
+  draw();
+}, {passive:false});
+
+toLatestBtn.addEventListener("click", function(){
+  state.follow = true;
+  state.selected = null;
+  snapToLatest();
+  updateHeader();
+  draw();
+});
+
+/* ================= kontrol ================= */
+var hintEl = document.getElementById("hint");
+function setHint(text){ hintEl.textContent = text; }
+var TOOL_HINTS = {
+  pan: "Seret geser · cubit / roda mouse zoom · ketuk candle = OHLC",
+  trend: "Tarik di chart untuk menggambar garis tren (menempel ke OHLC terdekat)",
+  hline: "Ketuk atau tarik naik-turun untuk menaruh garis horizontal di level harga",
+  erase: "Ketuk garis yang mau dihapus"
+};
+document.querySelectorAll("[data-tool]").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    state.tool = btn.getAttribute("data-tool");
+    document.querySelectorAll("[data-tool]").forEach(function(b){
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+    });
+    canvas.classList.toggle("drawing", state.tool !== "pan");
+    setHint(TOOL_HINTS[state.tool]);
+  });
+});
+
+var clearBtn = document.getElementById("clearBtn");
+var clearArmed = false, clearTimer = null;
+clearBtn.addEventListener("click", function(){
+  if(!state.lines.length){ setHint("Belum ada garis yang digambar."); return; }
+  if(!clearArmed){
+    clearArmed = true;
+    clearBtn.textContent = "Yakin hapus semua?";
+    clearBtn.classList.add("danger-confirm");
+    clearTimer = setTimeout(resetClear, 3500);
+    return;
+  }
+  state.lines = [];
+  saveLines(); draw();
+  resetClear();
+  setHint("Semua garis dibersihkan.");
+});
+function resetClear(){
+  clearArmed = false;
+  clearBtn.textContent = "Bersihkan";
+  clearBtn.classList.remove("danger-confirm");
+  if(clearTimer) clearTimeout(clearTimer);
+}
+
+document.querySelectorAll("#tfSeg button").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    state.tf = +btn.getAttribute("data-tf");
+    state.selected = null;
+    syncControls(); saveSettings();
+    rebuildCandles();
+    if(state.follow) snapToLatest();
+    updateHeader(); tick(); draw();
+  });
+});
+
+var slider = document.getElementById("offsetSlider");
+var offsetVal = document.getElementById("offsetVal");
+function setOffset(v){
+  state.offset = ((v % 60) + 60) % 60;
+  state.selected = null;
+  syncControls(); saveSettings();
+  rebuildCandles();
+  if(state.follow) snapToLatest();
+  updateHeader(); tick(); draw();
+}
+slider.addEventListener("input", function(){ setOffset(+slider.value); });
+document.getElementById("offsetMinus").addEventListener("click", function(){ setOffset(state.offset - 1); });
+document.getElementById("offsetPlus").addEventListener("click", function(){ setOffset(state.offset + 1); });
+document.querySelectorAll("[data-preset]").forEach(function(btn){
+  btn.addEventListener("click", function(){ setOffset(+btn.getAttribute("data-preset")); });
+});
+
+function syncControls(){
+  document.querySelectorAll("#tfSeg button").forEach(function(b){
+    b.setAttribute("aria-pressed", +b.getAttribute("data-tf") === state.tf ? "true" : "false");
+  });
+  slider.value = state.offset;
+  offsetVal.textContent = ":" + pad2(state.offset);
+  document.querySelectorAll("[data-preset]").forEach(function(b){
+    b.setAttribute("aria-pressed", +b.getAttribute("data-preset") === state.offset ? "true" : "false");
+  });
+}
+
+var resizeTimer = null;
+window.addEventListener("resize", function(){
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(function(){ resize(); draw(); }, 60);
+});
+if(window.matchMedia){
+  var mq = window.matchMedia("(prefers-color-scheme: dark)");
+  if(mq.addEventListener) mq.addEventListener("change", draw);
+}
+
+/* ================= mulai ================= */
+function startChart(){
+  syncControls();
+  resize();
+  /* lebar candle awal: cukup lega di HP maupun desktop */
+  state.slotW = W < 560 ? 9 : 12;
+  tick();
+  initialLoad();
+}
+
+/* sudah pernah membuka kode di browser ini? langsung masuk */
+var remembered = false;
+try{ remembered = localStorage.getItem(UNLOCK_KEY) === "1"; }catch(e){}
+if(remembered){
+  unlock();
+}else{
+  codeInput.focus();
+}
+})();
+</script>
+</body>
+</html>
