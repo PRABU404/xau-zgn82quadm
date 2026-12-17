@@ -217,7 +217,7 @@
 
 <div id="app" hidden>
   <header>
-    <div class="pair">XAU-USDT<small>Perpetual OKX · 24/7 tanpa jeda</small></div>
+    <div class="pair">XAU-USDT<small id="pairSub">Perpetual · 24/7 tanpa jeda</small></div>
     <div class="pricebox">
       <span id="lastPrice">—</span>
       <span id="chg24"></span>
@@ -287,7 +287,7 @@
   </div>
 
   <footer>
-    <span class="src-note">Sumber: OKX · XAU-USDT perpetual · candle disusun dari bar 1 menit</span>
+    <span class="src-note" id="srcNote">Candle disusun dari bar 1 menit</span>
     <span class="wib-note">Semua jam WIB (UTC+7)</span>
     <span id="historyInfo"></span>
   </footer>
@@ -367,8 +367,6 @@ document.getElementById("lockBtn").addEventListener("click", function(){
 });
 
 /* ================= state chart ================= */
-var INST_ID = "XAU-USDT-SWAP";
-var API = "https://www.okx.com/api/v5/market/";
 var WIB = 7 * 60 * 60 * 1000;
 var HISTORY_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -386,7 +384,12 @@ var state = {
   selected: null,    // waktu mulai candle terpilih
   draft: null,       // garis yang sedang digambar
   lastFetchOk: null,
-  loadingHistory: false
+  loadingHistory: false,
+  source: null,      // sumber data aktif (OKX / Bitget / Gate.io)
+  sourceIdx: -1,
+  pollFails: 0,
+  polling: false,
+  initialLoading: false
 };
 
 try{
@@ -468,7 +471,58 @@ function mergeBars(rows){
   return added;
 }
 
-/* ================= ambil data OKX ================= */
+/* ================= ambil data: OKX -> Bitget -> Gate.io =================
+   Operator seluler tertentu memblokir domain salah satu exchange (halaman
+   terbuka tapi chart kosong), jadi sumber dicoba berurutan sampai ada yang
+   menjawab. Sumber yang berhasil dipakai terus untuk polling & riwayat;
+   kalau di tengah jalan sumber aktif gagal berulang, sumber lain dicoba
+   lagi berurutan. Ketiganya pair XAU-USDT perpetual 24/7. */
+var SOURCES = [
+  {
+    id: "okx", name: "OKX", initialLimit: 300,
+    latestUrl: function(limit){
+      return "https://www.okx.com/api/v5/market/candles?instId=XAU-USDT-SWAP&bar=1m&limit=" + limit;
+    },
+    historyUrl: function(oldest){
+      return "https://www.okx.com/api/v5/market/history-candles?instId=XAU-USDT-SWAP&bar=1m&limit=300&after=" + oldest;
+    },
+    parse: function(j){
+      if(!j || j.code !== "0" || !Array.isArray(j.data))
+        throw new Error((j && j.msg) || "Respons tidak valid");
+      return j.data;
+    }
+  },
+  {
+    id: "bitget", name: "Bitget", initialLimit: 1000,
+    latestUrl: function(limit){
+      return "https://api.bitget.com/api/v2/mix/market/candles?symbol=XAUUSDT&productType=USDT-FUTURES&granularity=1m&limit=" + limit;
+    },
+    historyUrl: function(oldest){
+      return "https://api.bitget.com/api/v2/mix/market/candles?symbol=XAUUSDT&productType=USDT-FUTURES&granularity=1m&limit=1000&endTime=" + oldest;
+    },
+    parse: function(j){
+      if(!j || j.code !== "00000" || !Array.isArray(j.data))
+        throw new Error((j && j.msg) || "Respons tidak valid");
+      return j.data;
+    }
+  },
+  {
+    id: "gate", name: "Gate.io", initialLimit: 1000,
+    latestUrl: function(limit){
+      return "https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=XAU_USDT&interval=1m&limit=" + limit;
+    },
+    historyUrl: function(oldest){
+      var to = Math.floor(oldest / 1000) - 60;
+      return "https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=XAU_USDT&interval=1m&from=" +
+        (to - 999 * 60) + "&to=" + to;
+    },
+    parse: function(j){
+      if(!Array.isArray(j)) throw new Error("Respons tidak valid");
+      return j.map(function(r){ return [r.t * 1000, r.o, r.h, r.l, r.c]; });
+    }
+  }
+];
+
 var statusDot = document.getElementById("statusDot");
 var statusText = document.getElementById("statusText");
 var chartMsg = document.getElementById("chartMsg");
@@ -479,34 +533,77 @@ function setStatus(kind, text){
   statusDot.className = "dot" + (kind === "bad" ? " bad" : kind === "loading" ? " loading" : "");
   statusText.textContent = text;
 }
-function fetchJson(url){
-  return fetch(url, {cache:"no-store"}).then(function(res){
+
+/* Ambil bar 1 menit dari satu sumber, dinormalkan ke [tMs,o,h,l,c].
+   Batas 9 detik: domain yang diblokir operator bisa menggantung lama,
+   dan sumber berikutnya harus segera dicoba. */
+function fetchRows(source, url){
+  var ctrl = ("AbortController" in window) ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 9000) : null;
+  var opts = {cache: "no-store"};
+  if(ctrl) opts.signal = ctrl.signal;
+  function clearTimer(){ if(timer) clearTimeout(timer); }
+  return fetch(url, opts).then(function(res){
     if(!res.ok) throw new Error("HTTP " + res.status);
     return res.json();
   }).then(function(j){
-    if(j.code !== "0" || !Array.isArray(j.data)) throw new Error(j.msg || "Respons tidak valid");
-    return j.data;
+    clearTimer();
+    var rows = source.parse(j);
+    var valid = rows.some(function(r){ return isFinite(+r[0]) && isFinite(+r[4]); });
+    if(!rows.length || !valid) throw new Error("Data kosong");
+    return rows;
+  }, function(err){
+    clearTimer();
+    throw err;
   });
 }
+
+function setActiveSource(idx){
+  state.sourceIdx = idx;
+  state.source = SOURCES[idx];
+  document.getElementById("pairSub").textContent =
+    "Perpetual " + state.source.name + " · 24/7 tanpa jeda";
+  document.getElementById("srcNote").textContent =
+    "Sumber: " + state.source.name + " · XAU-USDT perpetual · candle disusun dari bar 1 menit";
+}
+
+/* Coba sumber sesuai urutan indeks sampai ada yang berhasil;
+   yang berhasil menjadi sumber aktif dan barnya digabung. */
+function trySources(order, limit, onAttempt){
+  var i = 0;
+  function attempt(){
+    if(i >= order.length) return Promise.reject(new Error("Semua sumber gagal"));
+    var idx = order[i];
+    var src = SOURCES[idx];
+    if(onAttempt) onAttempt(src, i);
+    i++;
+    return fetchRows(src, src.latestUrl(limit || src.initialLimit)).then(function(rows){
+      setActiveSource(idx);
+      mergeBars(rows);
+      return src;
+    }).catch(function(){ return attempt(); });
+  }
+  return attempt();
+}
+
 function markLive(){
   state.lastFetchOk = Date.now();
-  setStatus("ok", "Live · update " + fmtWIBSec(state.lastFetchOk) + " WIB");
+  setStatus("ok", "Live · " + (state.source ? state.source.name : "") +
+    " · update " + fmtWIBSec(state.lastFetchOk) + " WIB");
   chartMsg.hidden = true;
   updateHeader();
   updateHistoryInfo();
   if(state.follow) snapToLatest();
   draw();
 }
-function loadLatest(limit){
-  return fetchJson(API + "candles?instId=" + INST_ID + "&bar=1m&limit=" + limit)
-    .then(function(rows){ mergeBars(rows); markLive(); });
-}
+
 function loadHistory(){
-  if(state.loadingHistory || !state.bars.length) return;
+  if(state.loadingHistory || !state.bars.length || !state.source) return;
   state.loadingHistory = true;
   var target = Date.now() - HISTORY_MS;
   var steps = 0;
   function step(){
+    if(app.hidden){ state.loadingHistory = false; return; }
     var oldest = state.bars[0].t;
     if(oldest <= target || steps >= 24){
       state.loadingHistory = false;
@@ -514,14 +611,19 @@ function loadHistory(){
       return;
     }
     steps++;
-    fetchJson(API + "history-candles?instId=" + INST_ID + "&bar=1m&limit=300&after=" + oldest)
+    fetchRows(state.source, state.source.historyUrl(oldest))
       .then(function(rows){
-        if(!rows.length){ state.loadingHistory = false; updateHistoryInfo(); return; }
         mergeBars(rows);
         updateHistoryInfo();
         updateHeader();
         if(state.follow) snapToLatest();
         draw();
+        if(state.bars[0].t >= oldest){
+          /* tidak ada bar lebih lama dari sumber ini */
+          state.loadingHistory = false;
+          updateHistoryInfo();
+          return;
+        }
         setTimeout(step, 140);
       })
       .catch(function(){
@@ -540,13 +642,55 @@ function updateHistoryInfo(){
 }
 
 var pollTimer = null, tickTimer = null;
+function pollOnce(){
+  if(state.polling || state.initialLoading) return;
+  state.polling = true;
+  function done(){ state.polling = false; }
+  if(!state.source){
+    /* belum ada sumber yang pernah berhasil: coba berurutan dari awal */
+    trySources([0, 1, 2], null, null).then(function(){
+      state.pollFails = 0;
+      markLive();
+      loadHistory();
+      done();
+    }).catch(function(){
+      setStatus("bad", "Sumber data tidak terjangkau · mencoba lagi…");
+      done();
+    });
+    return;
+  }
+  fetchRows(state.source, state.source.latestUrl(100)).then(function(rows){
+    mergeBars(rows);
+    state.pollFails = 0;
+    markLive();
+    done();
+  }).catch(function(){
+    state.pollFails++;
+    if(state.pollFails < 2){
+      setStatus("bad", "Koneksi bermasalah · mencoba lagi…");
+      done();
+      return;
+    }
+    /* sumber aktif gagal berulang (mis. baru pindah ke jaringan yang
+       memblokirnya): coba sumber lain berurutan, sumber aktif terakhir */
+    var order = [];
+    for(var k = 1; k <= SOURCES.length; k++)
+      order.push((state.sourceIdx + k) % SOURCES.length);
+    trySources(order, 100, null).then(function(){
+      state.pollFails = 0;
+      markLive();
+      loadHistory();
+      done();
+    }).catch(function(){
+      state.pollFails = 0;
+      setStatus("bad", "Sumber data tidak terjangkau · mencoba lagi…");
+      done();
+    });
+  });
+}
 function startPolling(){
   stopPolling();
-  pollTimer = setInterval(function(){
-    loadLatest(100).catch(function(){
-      setStatus("bad", "Koneksi bermasalah · mencoba lagi…");
-    });
-  }, 20000);
+  pollTimer = setInterval(pollOnce, 20000);
   tickTimer = setInterval(tick, 1000);
 }
 function stopPolling(){
@@ -556,26 +700,42 @@ function stopPolling(){
 }
 function resumePolling(){
   startPolling();
-  loadLatest(100).catch(function(){ setStatus("bad", "Koneksi bermasalah · mencoba lagi…"); });
+  pollOnce();
 }
 retryBtn.addEventListener("click", function(){
   retryBtn.hidden = true;
-  chartMsgText.textContent = "Memuat data XAU-USDT…";
   initialLoad();
 });
 function initialLoad(){
+  if(state.initialLoading) return;
+  state.initialLoading = true;
   setStatus("loading", "Memuat…");
-  loadLatest(300).then(function(){
+  chartMsg.hidden = false;
+  retryBtn.hidden = true;
+  trySources([0, 1, 2], null, function(src, n){
+    setStatus("loading", "Menghubungi " + src.name + "…");
+    chartMsgText.textContent = n === 0
+      ? "Memuat data XAU-USDT dari " + src.name + "…"
+      : "Sumber sebelumnya tidak terjangkau, mencoba " + src.name + "…";
+  }).then(function(){
+    state.initialLoading = false;
+    state.pollFails = 0;
+    markLive();
     startPolling();
     loadHistory();
   }).catch(function(){
-    setStatus("bad", "Gagal memuat data");
+    state.initialLoading = false;
+    setStatus("bad", "Sumber data tidak terjangkau");
     chartMsg.hidden = false;
-    chartMsgText.textContent = "Data XAU-USDT gagal dimuat. Periksa koneksi internet, lalu coba lagi.";
+    chartMsgText.textContent =
+      "Semua sumber data (OKX, Bitget, Gate.io) gagal dihubungi. " +
+      "Koneksi ke sumber data kemungkinan terblokir jaringan/operator atau internet sedang gangguan — " +
+      "coba lagi, atau ganti jaringan (misalnya WiFi).";
     retryBtn.hidden = false;
     startPolling();
   });
 }
+
 
 /* ================= header & info ================= */
 var lastPriceEl = document.getElementById("lastPrice");
